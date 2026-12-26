@@ -82,11 +82,33 @@ class AncsClient(
 
     private fun subscribeToAncsCharacteristics() {
         scope.launch {
-            val nsOk = connectionManager.enableNotifications(AncsUuids.NOTIFICATION_SOURCE)
-            delay(200)  // Wait for NS descriptor write to complete
-            val dsOk = connectionManager.enableNotifications(AncsUuids.DATA_SOURCE)
-            Log.d(TAG, "NS subscription=$nsOk, DS subscription=$dsOk")
-            repository.logDebugEvent("Subscribed NS=$nsOk DS=$dsOk")
+            // Apple ANCS spec: subscribe to Data Source FIRST so responses aren't missed when
+            // iOS immediately bursts existing notifications upon Notification Source subscription.
+            var (dsOk, dsStatus) = connectionManager.enableNotificationsSuspend(AncsUuids.DATA_SOURCE)
+            if (!dsOk) {
+                repository.logDebugEvent("⚠️ DS subscribe failed (status=$dsStatus), retrying in 1.5s…")
+                delay(1_500)
+                val retry = connectionManager.enableNotificationsSuspend(AncsUuids.DATA_SOURCE)
+                dsOk = retry.first
+                dsStatus = retry.second
+            }
+
+            delay(150)
+
+            var (nsOk, nsStatus) = connectionManager.enableNotificationsSuspend(AncsUuids.NOTIFICATION_SOURCE)
+            if (!nsOk) {
+                repository.logDebugEvent("⚠️ NS subscribe failed (status=$nsStatus), retrying in 1.5s…")
+                delay(1_500)
+                val retry = connectionManager.enableNotificationsSuspend(AncsUuids.NOTIFICATION_SOURCE)
+                nsOk = retry.first
+                nsStatus = retry.second
+            }
+
+            Log.d(TAG, "DS subscription=$dsOk($dsStatus), NS subscription=$nsOk($nsStatus)")
+            repository.logDebugEvent("Subscribed DS=$dsOk($dsStatus) NS=$nsOk($nsStatus)")
+            if (!dsOk || !nsOk) {
+                repository.logDebugEvent("💡 提示：若 status=5/15/137，请在双方蓝牙取消配对后从三星重新配对并开启「共享系统通知」")
+            }
         }
     }
 

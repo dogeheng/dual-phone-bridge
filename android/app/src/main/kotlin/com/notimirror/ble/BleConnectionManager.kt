@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 private const val TAG = "BleConnectionManager"
@@ -38,11 +40,17 @@ sealed class GattEvent {
 }
 
 @SuppressLint("MissingPermission")
-class BleConnectionManager(private val context: Context) {
+class BleConnectionManager(
+    private val context: Context,
+    private val logEvent: (String) -> Unit = {}
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var gatt: BluetoothGatt? = null
     private var connectedDevice: BluetoothDevice? = null
+    private var refreshedGattCacheForSession = false
+    @Volatile
+    private var pendingDescriptorWrite: CompletableDeferred<Int>? = null
 
     private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
@@ -64,18 +72,26 @@ class BleConnectionManager(private val context: Context) {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
             when {
                 newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS -> {
-                    Log.d(TAG, "Connected to GATT, discovering services…")
+                    val bond = gatt.device.bondState
+                    Log.d(TAG, "Connected to GATT (bondState=$bond), discovering services…")
+                    logEvent("🔵 BLE connected (bondState=$bond), discovering services…")
                     _connectionState.value = ConnectionState.Connected
                     gatt.discoverServices()
                 }
                 newState == BluetoothProfile.STATE_DISCONNECTED -> {
                     Log.d(TAG, "Disconnected from GATT (status=$status)")
+                    logEvent("⚪ BLE disconnected (status=$status)")
+                    pendingDescriptorWrite?.complete(-1)
+                    pendingDescriptorWrite = null
                     _connectionState.value = ConnectionState.Disconnected
                     gatt.close()
                     this@BleConnectionManager.gatt = null
                 }
                 else -> {
                     Log.w(TAG, "GATT status=$status newState=$newState")
+                    logEvent("🔴 GATT error status=$status newState=$newState")
+                    pendingDescriptorWrite?.complete(-1)
+                    pendingDescriptorWrite = null
                     _connectionState.value = ConnectionState.Error("GATT error status=$status")
                     gatt.close()
                     this@BleConnectionManager.gatt = null
@@ -85,11 +101,28 @@ class BleConnectionManager(private val context: Context) {
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                logEvent("🔴 Service discovery failed status=$status")
                 _connectionState.value = ConnectionState.Error("Service discovery failed status=$status")
                 return
             }
+            val serviceCount = gatt.services.size
             val hasAncs = gatt.getService(AncsUuids.SERVICE) != null
-            Log.d(TAG, "Services discovered, hasAncs=$hasAncs")
+            Log.d(TAG, "Services discovered: count=$serviceCount hasAncs=$hasAncs")
+            logEvent("🔍 Services discovered: count=$serviceCount, hasAncs=$hasAncs")
+
+            // Samsung/Android often caches stale GATT tables after app reinstall;
+            // refresh once and rediscover if ANCS wasn't found on first attempt.
+            if (!hasAncs && !refreshedGattCacheForSession) {
+                refreshedGattCacheForSession = true
+                val refreshed = refreshDeviceCache(gatt)
+                logEvent("♻️ ANCS missing — refreshed GATT cache ($refreshed), retrying discovery…")
+                scope.launch {
+                    delay(600)
+                    gatt.discoverServices()
+                }
+                return
+            }
+
             _connectionState.value = ConnectionState.ServiceDiscovered(hasAncs)
         }
 
@@ -182,14 +215,32 @@ class BleConnectionManager(private val context: Context) {
             descriptor: BluetoothGattDescriptor,
             status: Int
         ) {
-            Log.d(TAG, "Descriptor write ${descriptor.uuid} status=$status")
+            Log.d(TAG, "Descriptor write ${descriptor.characteristic.uuid} status=$status")
+            logEvent("📝 CCCD write status=$status (${descriptor.characteristic.uuid.toString().take(8)})")
+            pendingDescriptorWrite?.complete(status)
+            pendingDescriptorWrite = null
+        }
+    }
+
+    private fun refreshDeviceCache(gatt: BluetoothGatt): Boolean {
+        return try {
+            val method = gatt.javaClass.getMethod("refresh")
+            (method.invoke(gatt) as? Boolean) ?: false
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to refresh GATT cache", e)
+            false
         }
     }
 
     fun connect(device: BluetoothDevice) {
         connectedDevice = device
-        Log.d(TAG, "Connecting to ${device.address}")
+        refreshedGattCacheForSession = false
+        writeInFlight = false
+        writeQueue.clear()
+        Log.d(TAG, "Connecting to ${device.address} (bondState=${device.bondState})")
+        logEvent("🔵 Connecting to ${device.address} (bond=${device.bondState})")
         _connectionState.value = ConnectionState.Connecting
+        gatt?.close()
         gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -205,6 +256,24 @@ class BleConnectionManager(private val context: Context) {
             delay(1500)
             connect(device)
         }
+    }
+
+    /**
+     * Enables notifications on a characteristic and suspends until Android's onDescriptorWrite
+     * callback confirms completion (prevents GATT_BUSY when subscribing to DS then NS).
+     */
+    suspend fun enableNotificationsSuspend(characteristicUuid: UUID): Pair<Boolean, Int> {
+        val deferred = CompletableDeferred<Int>()
+        pendingDescriptorWrite = deferred
+
+        val initiated = enableNotifications(characteristicUuid)
+        if (!initiated) {
+            pendingDescriptorWrite = null
+            return false to -1
+        }
+
+        val status = withTimeoutOrNull(5_000L) { deferred.await() } ?: -2
+        return (status == BluetoothGatt.GATT_SUCCESS) to status
     }
 
     /**

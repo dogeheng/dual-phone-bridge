@@ -18,7 +18,9 @@ class AppContainer(app: Application) {
     val settings = AppSettings(app)
     val repository = NotificationRepository(app, settings)
     val bleScanner = BleScanner(bluetoothAdapter)
-    val connectionManager = BleConnectionManager(app)
+    val connectionManager = BleConnectionManager(app) { event ->
+        repository.logDebugEvent(event)
+    }
     val ancsClient = AncsClient(connectionManager, repository) // wires BLE event loop on init
     val relayClient = RelayWebSocketClient(settings) { event ->
         repository.logDebugEvent(event)

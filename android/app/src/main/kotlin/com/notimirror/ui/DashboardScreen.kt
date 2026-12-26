@@ -71,7 +71,7 @@ fun DashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("NotiMirror") },
+                title = { Text("DualPhone Bridge") },
                 actions = {
                     ConnectionBadge(connectionState, onNavigatePairing)
                     IconButton(onClick = onNavigateDebug) {
@@ -90,7 +90,11 @@ fun DashboardScreen(
                 .padding(paddingValues)
         ) {
             if (visibleNotifications.isEmpty()) {
-                EmptyState(connectionState, onNavigatePairing)
+                EmptyState(
+                    connectionState = connectionState,
+                    onNavigatePairing = onNavigatePairing,
+                    onReconnect = { vm.connectionManager.reconnect() }
+                )
             } else {
                 Column {
                     Row(
@@ -139,26 +143,61 @@ private fun ConnectionBadge(state: ConnectionState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(connectionState: ConnectionState, onNavigatePairing: () -> Unit) {
+private fun EmptyState(
+    connectionState: ConnectionState,
+    onNavigatePairing: () -> Unit,
+    onReconnect: () -> Unit
+) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        val isConnected = connectionState is ConnectionState.ServiceDiscovered
+        val isAncsReady = connectionState is ConnectionState.ServiceDiscovered && connectionState.hasAncs
+        val isMissingAncs = connectionState is ConnectionState.ServiceDiscovered && !connectionState.hasAncs
         Icon(
-            if (isConnected) Icons.Default.NotificationsNone else Icons.Default.BluetoothDisabled,
+            when {
+                isAncsReady -> Icons.Default.NotificationsNone
+                isMissingAncs -> Icons.Default.Warning
+                else -> Icons.Default.BluetoothDisabled
+            },
             contentDescription = null,
             modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+            tint = if (isMissingAncs) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            if (isConnected) "No notifications yet" else "Not connected to iPhone",
+            when {
+                isAncsReady -> "No notifications yet (ANCS 已就绪)"
+                isMissingAncs -> "已连蓝牙但未检测到苹果 ANCS 服务"
+                else -> "Not connected to iPhone"
+            },
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
         )
-        if (!isConnected) {
+        if (isMissingAncs) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "请在 iPhone 设置 → 蓝牙 → 点三星右侧 ⓘ 打开「共享系统通知」，或两边忽略设备后从三星重新配对。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onReconnect) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("刷新重连")
+            }
+        } else if (isAncsReady) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = onReconnect) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("重新同步连接")
+            }
+        } else {
             Spacer(Modifier.height(12.dp))
             Button(onClick = onNavigatePairing) {
                 Icon(Icons.Default.Bluetooth, contentDescription = null)
