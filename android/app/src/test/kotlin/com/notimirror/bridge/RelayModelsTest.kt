@@ -1,7 +1,6 @@
 package com.notimirror.bridge
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,7 +25,8 @@ class RelayModelsTest {
 
         assertTrue("com.tencent.mm" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
         assertTrue("com.tencent.mobileqq" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
-        // Native Android SMS & dialer are handled by Pairline, not forwarded via Bark by default
-        assertFalse("com.samsung.android.messaging" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
+        assertTrue("com.samsung.android.messaging" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
+        assertTrue("com.google.android.apps.messaging" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
+        assertTrue("com.samsung.android.incallui" in DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
     }
 }

@@ -74,10 +74,13 @@ object DefaultBridgePresets {
     )
 
     /**
-     * Default Samsung third-party apps forwarded from Samsung -> iPhone (Bark via Cloudflare Relay).
-     * Native Phone/SMS packages are intentionally excluded because Pairline handles carrier calls & SMS.
+     * Default Samsung apps forwarded from Samsung -> iPhone (Bark via Cloudflare Relay).
+     * Includes Samsung/Google SMS & incoming call alerts plus WeChat, QQ and common US banks.
      */
     val DEFAULT_ANDROID_FORWARD_ALLOWLIST: Set<String> = linkedSetOf(
+        "com.samsung.android.messaging",             // Samsung Messages
+        "com.google.android.apps.messaging",         // Google Messages
+        "com.samsung.android.incallui",              // Samsung Incoming Call UI
         "com.tencent.mm",                            // WeChat (微信)
         "com.tencent.mobileqq",                      // QQ
         "com.tencent.wework",                        // WeCom (企业微信)

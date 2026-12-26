@@ -57,16 +57,14 @@ export function buildBarkPayload(event: BridgeEvent): BarkPayload {
   const prefix = event.appName && event.appName !== event.title ? `[${event.appName}] ` : "";
   const title = `${prefix}${event.title || event.appName || "DualPhoneBridge"}`.trim();
   const body = event.body?.trim() || "(无正文内容)";
-  const isUrgent =
-    event.type === "call" ||
-    event.type === "sms" ||
-    /验证码|code|otp|verification/i.test(`${title} ${body}`);
 
   return {
     title,
     body,
     group: event.group || event.appName || "AndroidBridge",
-    level: event.level || (isUrgent ? "timeSensitive" : "active"),
+    // Default to timeSensitive so relayed notifications pop up immediately on iPhone
+    // (including during Focus/Do Not Disturb when Time Sensitive Notifications are enabled)
+    level: event.level || "timeSensitive",
     isArchive: "1",
   };
 }

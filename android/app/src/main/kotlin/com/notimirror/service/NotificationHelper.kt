@@ -23,7 +23,7 @@ class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_GROUP_ID = "iphone_apps"
         const val CHANNEL_GROUP_NAME = "iPhone Apps"
-        private const val CHANNEL_PREFIX = "iphone_"
+        private const val CHANNEL_PREFIX = "iphone_v2_"
         const val NOTIFICATION_BASE_ID = 10000
 
         // Call notification specific
@@ -79,33 +79,18 @@ class NotificationHelper(private val context: Context) {
             // Extract and format app name from bundle ID
             val appName = AppNameFormatter.format(appIdentifier)
 
-            // Determine if this is a messaging app that should have higher importance
-            val isMessagingApp = appIdentifier in listOf(
-                "com.apple.MobileSMS",
-                "com.tencent.xin",
-                "com.tencent.mqq",
-                "com.tencent.ww",
-                "com.bytedance.ee.lark",
-                "com.ss.iphone.lark",
-                "com.laiwang.DingTalk",
-                "net.whatsapp.WhatsApp",
-                "com.facebook.Messenger",
-                "ph.telegra.Telegraph",
-                "com.viber.Viber",
-                "com.discord.Discord",
-                "com.slack.Slack"
-            )
-
+            // Use IMPORTANCE_HIGH for all mirrored iPhone channels so Samsung One UI
+            // displays real-time floating heads-up banners instead of silent pull-down entries.
             val channel = NotificationChannel(
                 channelId,
                 appName,
-                if (isMessagingApp) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Notifications from $appName on iPhone"
                 group = CHANNEL_GROUP_ID
                 enableVibration(true)
                 setShowBadge(true)
-                lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
 
             notificationManager.createNotificationChannel(channel)
@@ -198,17 +183,13 @@ class NotificationHelper(private val context: Context) {
             .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(text)
-            .setPriority(
-                if (isMessagingApp || notification.eventFlags.isImportant)
-                    NotificationCompat.PRIORITY_HIGH
-                else
-                    NotificationCompat.PRIORITY_DEFAULT
-            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(if (notification.eventFlags.isSilent) 0 else NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE) // Show on lock screen
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // Show banner & lock screen preview
             .setCategory(
                 if (isMessagingApp) NotificationCompat.CATEGORY_MESSAGE
                 else when (notification.categoryId.name) {
@@ -504,6 +485,8 @@ class NotificationHelper(private val context: Context) {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentIntent(openIntent)
             .setAutoCancel(true)

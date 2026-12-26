@@ -54,7 +54,7 @@ describe("DualPhoneBridge relay helpers", () => {
     };
     const payload = buildBarkPayload(event);
     expect(payload.title).toBe("微信");
-    expect(payload.level).toBe("active");
+    expect(payload.level).toBe("timeSensitive");
   });
 
   it("extracts token from Authorization header, X-Bridge-Token, or query string", () => {

@@ -191,7 +191,7 @@ class RelayWebSocketClient(
             title = "中继连通测试成功",
             body = "来自三星的测试通知，已通过 Cloudflare Workers 转发至 iPhone Bark。",
             pushToBark = true,
-            level = "active"
+            level = "timeSensitive"
         )
         if (!enabled || baseUrl.isBlank() || token.isBlank()) {
             logEvent("⚠️ Relay 未启用或未填写 URL / Token")

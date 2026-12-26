@@ -100,12 +100,8 @@ class NotificationRepository(
         message: String,
         date: String
     ) {
-        // Strip null terminator only for SMS to avoid affecting other apps
-        val cleanAppId = if (appIdentifier.trimEnd('\u0000') == "com.apple.MobileSMS") {
-            "com.apple.MobileSMS"
-        } else {
-            appIdentifier
-        }
+        // Strip trailing NUL terminators from ANCS C-strings for all apps (e.g. WeChat, QQ, SMS)
+        val cleanAppId = appIdentifier.trimEnd('\u0000').trim()
 
         // Log SMS notifications specifically for debugging
         if (cleanAppId == "com.apple.MobileSMS") {
