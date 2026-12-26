@@ -1,0 +1,22 @@
+name = "dual-phone-bridge-relay"
+main = "src/index.ts"
+compatibility_date = "2025-01-29"
+
+# Durable Object using SQLite storage backend (eligible for Workers Free plan!)
+[[durable_objects.bindings]]
+name = "BRIDGE_HUB"
+class_name = "BridgeHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BridgeHub"]
+
+[vars]
+# Optional: custom Bark server URL (defaults to official https://api.day.app)
+BARK_SERVER_URL = "https://api.day.app"
+# Deduplication window in seconds to suppress duplicate Android notification updates
+DEDUP_WINDOW_SECONDS = "15"
+
+# Required secrets (set via `npx wrangler secret put <NAME>`):
+#   BRIDGE_TOKEN   - Shared secret token used by Android Hub & iOS Shortcuts
+#   BARK_DEVICE_KEY - Your iPhone Bark device key (from the Bark iOS app)

@@ -1,0 +1,127 @@
+package com.notimirror.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.notimirror.bridge.DefaultBridgePresets
+import java.net.URLDecoder
+import java.net.URLEncoder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class AppSettings(private val context: Context) {
+
+    private object Keys {
+        val SHOW_BODY = booleanPreferencesKey("show_body")
+        val KEEP_SCREEN_AWAKE = booleanPreferencesKey("keep_screen_awake")
+        val AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect")
+        val FILTERED_APPS = stringPreferencesKey("filtered_apps")
+        val LAST_DEVICE_ADDRESS = stringPreferencesKey("last_device")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val SHOW_ANDROID_NOTIFICATIONS = booleanPreferencesKey("show_android_notifications")
+        val VERBOSE_DEBUG_LOGGING = booleanPreferencesKey("verbose_debug_logging")
+        val APP_DISPLAY_NAMES = stringPreferencesKey("app_display_names")
+
+        // DualPhone Bridge additions: ANCS whitelist & Cloudflare Workers Relay
+        val ANCS_WHITELIST_MODE = booleanPreferencesKey("ancs_whitelist_mode")
+        val ANCS_ALLOWED_APPS = stringPreferencesKey("ancs_allowed_apps")
+        val RELAY_ENABLED = booleanPreferencesKey("relay_enabled")
+        val RELAY_BASE_URL = stringPreferencesKey("relay_base_url")
+        val RELAY_TOKEN = stringPreferencesKey("relay_token")
+        val RELAY_SYNC_ANCS = booleanPreferencesKey("relay_sync_ancs")
+        val ANDROID_FORWARD_ENABLED = booleanPreferencesKey("android_forward_enabled")
+        val ANDROID_FORWARD_PACKAGES = stringPreferencesKey("android_forward_packages")
+    }
+
+    val showBody: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_BODY] ?: true }
+    val keepScreenAwake: Flow<Boolean> = context.dataStore.data.map { it[Keys.KEEP_SCREEN_AWAKE] ?: false }
+    val autoReconnect: Flow<Boolean> = context.dataStore.data.map { it[Keys.AUTO_RECONNECT] ?: true }
+    val filteredApps: Flow<Set<String>> = context.dataStore.data.map {
+        it[Keys.FILTERED_APPS]?.split(",")?.filter(String::isNotBlank)?.toSet() ?: emptySet()
+    }
+    val lastDeviceAddress: Flow<String?> = context.dataStore.data.map { it[Keys.LAST_DEVICE_ADDRESS] }
+    val onboardingDone: Flow<Boolean> = context.dataStore.data.map { it[Keys.ONBOARDING_DONE] ?: false }
+    val showAndroidNotifications: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_ANDROID_NOTIFICATIONS] ?: true }
+    val verboseDebugLogging: Flow<Boolean> = context.dataStore.data.map { it[Keys.VERBOSE_DEBUG_LOGGING] ?: false }
+    val appDisplayNames: Flow<Map<String, String>> = context.dataStore.data.map {
+        decodeStringMap(it[Keys.APP_DISPLAY_NAMES].orEmpty())
+    }
+
+    val ancsWhitelistMode: Flow<Boolean> = context.dataStore.data.map {
+        it[Keys.ANCS_WHITELIST_MODE] ?: true
+    }
+    val ancsAllowedApps: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.ANCS_ALLOWED_APPS]
+        if (raw == null) DefaultBridgePresets.DEFAULT_IOS_WHITELIST
+        else DefaultBridgePresets.parseCsv(raw)
+    }
+    val relayEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.RELAY_ENABLED] ?: false }
+    val relayBaseUrl: Flow<String> = context.dataStore.data.map { it[Keys.RELAY_BASE_URL] ?: "" }
+    val relayToken: Flow<String> = context.dataStore.data.map { it[Keys.RELAY_TOKEN] ?: "" }
+    val relaySyncAncs: Flow<Boolean> = context.dataStore.data.map { it[Keys.RELAY_SYNC_ANCS] ?: false }
+    val androidForwardEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[Keys.ANDROID_FORWARD_ENABLED] ?: true
+    }
+    val androidForwardPackages: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.ANDROID_FORWARD_PACKAGES]
+        if (raw == null) DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST
+        else DefaultBridgePresets.parseCsv(raw)
+    }
+
+    suspend fun setShowBody(v: Boolean) = context.dataStore.edit { it[Keys.SHOW_BODY] = v }
+    suspend fun setKeepScreenAwake(v: Boolean) = context.dataStore.edit { it[Keys.KEEP_SCREEN_AWAKE] = v }
+    suspend fun setAutoReconnect(v: Boolean) = context.dataStore.edit { it[Keys.AUTO_RECONNECT] = v }
+    suspend fun setLastDeviceAddress(addr: String) = context.dataStore.edit { it[Keys.LAST_DEVICE_ADDRESS] = addr }
+    suspend fun setOnboardingDone(v: Boolean) = context.dataStore.edit { it[Keys.ONBOARDING_DONE] = v }
+    suspend fun setShowAndroidNotifications(v: Boolean) = context.dataStore.edit { it[Keys.SHOW_ANDROID_NOTIFICATIONS] = v }
+    suspend fun setVerboseDebugLogging(v: Boolean) = context.dataStore.edit { it[Keys.VERBOSE_DEBUG_LOGGING] = v }
+    suspend fun setAncsWhitelistMode(v: Boolean) = context.dataStore.edit { it[Keys.ANCS_WHITELIST_MODE] = v }
+    suspend fun setAncsAllowedApps(csv: String) = context.dataStore.edit {
+        it[Keys.ANCS_ALLOWED_APPS] = DefaultBridgePresets.parseCsv(csv).joinToString(",")
+    }
+    suspend fun setRelayEnabled(v: Boolean) = context.dataStore.edit { it[Keys.RELAY_ENABLED] = v }
+    suspend fun setRelayBaseUrl(url: String) = context.dataStore.edit { it[Keys.RELAY_BASE_URL] = url.trim() }
+    suspend fun setRelayToken(token: String) = context.dataStore.edit { it[Keys.RELAY_TOKEN] = token.trim() }
+    suspend fun setRelaySyncAncs(v: Boolean) = context.dataStore.edit { it[Keys.RELAY_SYNC_ANCS] = v }
+    suspend fun setAndroidForwardEnabled(v: Boolean) = context.dataStore.edit { it[Keys.ANDROID_FORWARD_ENABLED] = v }
+    suspend fun setAndroidForwardPackages(csv: String) = context.dataStore.edit {
+        it[Keys.ANDROID_FORWARD_PACKAGES] = DefaultBridgePresets.parseCsv(csv).joinToString(",")
+    }
+    suspend fun setAppDisplayName(bundleId: String, displayName: String) = context.dataStore.edit { prefs ->
+        val current = decodeStringMap(prefs[Keys.APP_DISPLAY_NAMES].orEmpty()).toMutableMap()
+        current[bundleId] = displayName
+        prefs[Keys.APP_DISPLAY_NAMES] = encodeStringMap(current)
+    }
+    suspend fun toggleFilteredApp(bundleId: String) = context.dataStore.edit { prefs ->
+        val current = prefs[Keys.FILTERED_APPS]?.split(",")?.filter(String::isNotBlank)?.toMutableSet() ?: mutableSetOf()
+        if (current.contains(bundleId)) current.remove(bundleId) else current.add(bundleId)
+        prefs[Keys.FILTERED_APPS] = current.joinToString(",")
+    }
+
+    private fun encodeStringMap(values: Map<String, String>): String =
+        values.entries.joinToString("\n") { (key, value) ->
+            "${key.urlEncode()}=${value.urlEncode()}"
+        }
+
+    private fun decodeStringMap(encoded: String): Map<String, String> =
+        encoded.lineSequence()
+            .filter(String::isNotBlank)
+            .mapNotNull { line ->
+                val separator = line.indexOf('=')
+                if (separator <= 0) {
+                    null
+                } else {
+                    line.substring(0, separator).urlDecode() to line.substring(separator + 1).urlDecode()
+                }
+            }
+            .toMap()
+
+    private fun String.urlEncode(): String = URLEncoder.encode(this, Charsets.UTF_8.name())
+    private fun String.urlDecode(): String = URLDecoder.decode(this, Charsets.UTF_8.name())
+}

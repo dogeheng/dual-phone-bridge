@@ -1,0 +1,18 @@
+# Node / Cloudflare Workers
+relay-worker/node_modules/
+relay-worker/.wrangler/
+relay-worker/.dev.vars
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/.idea/
+*.iml
+*.jks
+*.keystore
+
+# macOS / Editor
+.DS_Store
+*.swp
