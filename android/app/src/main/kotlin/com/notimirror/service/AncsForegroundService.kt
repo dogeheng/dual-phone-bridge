@@ -23,6 +23,8 @@ import com.notimirror.bridge.RelayBridgeEvent
 import com.notimirror.bridge.RelayWebSocketClient
 import com.notimirror.data.AppSettings
 import com.notimirror.utils.AppNameFormatter
+import com.notimirror.widget.BridgeWidgetProvider
+import com.notimirror.widget.BridgeWidgetStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,6 +147,22 @@ class AncsForegroundService : Service() {
                     body = event.body,
                     notificationId = event.id.hashCode()
                 )
+                BridgeWidgetStore.prependMessage(
+                    context = this,
+                    id = "relay_${event.id}",
+                    appName = event.appName,
+                    title = event.title,
+                    body = event.body,
+                    timestampMillis = event.timestamp
+                )
+                BridgeWidgetProvider.refreshAll(this)
+                if (settings.floatingOverlayEnabled.first()) {
+                    app.container.floatingOverlay.show(
+                        appName = event.appName,
+                        title = event.title,
+                        body = event.body
+                    )
+                }
             }
         }.launchIn(scope)
     }
@@ -184,10 +202,15 @@ class AncsForegroundService : Service() {
             when (state) {
                 is ConnectionState.ServiceDiscovered -> {
                     cancelPendingReconnect()
-                    updateNotification(if (state.hasAncs) "iPhone connected" else "Connected (no ANCS)")
+                    val statusText = if (state.hasAncs) "iPhone connected" else "Connected (no ANCS)"
+                    updateNotification(statusText)
+                    BridgeWidgetStore.saveStatus(this, if (state.hasAncs) "ANCS LIVE" else "NO ANCS")
+                    BridgeWidgetProvider.refreshAll(this)
                 }
                 ConnectionState.Disconnected -> {
                     updateNotification("Disconnected")
+                    BridgeWidgetStore.saveStatus(this, "OFFLINE")
+                    BridgeWidgetProvider.refreshAll(this)
                     maybeReconnect()
                 }
                 ConnectionState.Connecting -> {

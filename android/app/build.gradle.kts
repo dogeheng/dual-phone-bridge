@@ -11,8 +11,8 @@ android {
         applicationId = "com.dualphonebridge"
         minSdk = 31
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.2-bridge"
+        versionCode = 13
+        versionName = "1.0.3-bridge"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -8,13 +8,16 @@ import com.notimirror.ble.BleConnectionManager
 import com.notimirror.ble.BleScanner
 import com.notimirror.ble.ConnectionState
 import com.notimirror.ble.ScanEvent
+import com.notimirror.bridge.AppUpdater
 import com.notimirror.bridge.DefaultBridgePresets
 import com.notimirror.bridge.RelayConnectionState
 import com.notimirror.bridge.RelayWebSocketClient
+import com.notimirror.bridge.UpdateState
 import com.notimirror.data.AppSettings
 import com.notimirror.data.IPhoneNotification
 import com.notimirror.data.NotificationRepository
 import com.notimirror.di.AppContainer
+import com.notimirror.service.FloatingBannerOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +31,9 @@ class MainViewModel(
     val connectionManager: BleConnectionManager,
     val bleScanner: BleScanner,
     val settings: AppSettings,
-    val relayClient: RelayWebSocketClient
+    val relayClient: RelayWebSocketClient,
+    val floatingOverlay: FloatingBannerOverlay,
+    val appUpdater: AppUpdater
 ) : ViewModel() {
 
     val notifications: StateFlow<List<IPhoneNotification>> = repository.notifications
@@ -88,6 +93,12 @@ class MainViewModel(
     val androidForwardPackages: StateFlow<Set<String>> = settings.androidForwardPackages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST)
 
+    val floatingOverlayEnabled: StateFlow<Boolean> = settings.floatingOverlayEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val updateState: StateFlow<UpdateState> = appUpdater.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UpdateState.Idle)
+
     private val _scanResults = MutableStateFlow<List<ScanResult>>(emptyList())
     val scanResults: StateFlow<List<ScanResult>> = _scanResults.asStateFlow()
 
@@ -133,6 +144,18 @@ class MainViewModel(
     fun setRelaySyncAncs(v: Boolean) = viewModelScope.launch { settings.setRelaySyncAncs(v) }
     fun setAndroidForwardEnabled(v: Boolean) = viewModelScope.launch { settings.setAndroidForwardEnabled(v) }
     fun setAndroidForwardPackages(csv: String) = viewModelScope.launch { settings.setAndroidForwardPackages(csv) }
+    fun setFloatingOverlayEnabled(v: Boolean) = viewModelScope.launch { settings.setFloatingOverlayEnabled(v) }
+    fun testFloatingOverlay() {
+        floatingOverlay.show(
+            appName = "DualPhone Bridge",
+            title = "Cyber 实时悬浮窗测试",
+            body = "收到 iPhone 微信、短信或来电时，会在顶部实时弹出本状态窗！"
+        )
+    }
+    fun checkForAppUpdate() = viewModelScope.launch { appUpdater.checkForUpdate() }
+    fun downloadAndInstallUpdate(version: String, url: String) = viewModelScope.launch {
+        appUpdater.downloadAndInstall(version, url)
+    }
     fun sendRelayTestNotification() = relayClient.sendTestToBark()
     fun reconnectRelay() = relayClient.connect()
 
@@ -144,7 +167,9 @@ class MainViewModel(
                 container.connectionManager,
                 container.bleScanner,
                 container.settings,
-                container.relayClient
+                container.relayClient,
+                container.floatingOverlay,
+                container.appUpdater
             ) as T
     }
 }

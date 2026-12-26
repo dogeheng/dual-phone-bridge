@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left device / signal node (Neon Cyan) -->
+    <path
+        android:strokeColor="#00F0FF"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M56,41 L37,41 C30.4,41 25,46.4 25,53 L25,55 C25,61.6 30.4,67 37,67 L52,67" />
+    <!-- Right device / signal node (Electric Violet) -->
+    <path
+        android:strokeColor="#A855F7"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M52,67 L71,67 C77.6,67 83,61.6 83,55 L83,53 C83,46.4 77.6,41 71,41 L56,41" />
+    <!-- Bidirectional data pulse bar in center -->
+    <path
+        android:strokeColor="#E2F8FF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M43,54 L65,54" />
+    <!-- Minimal cyber accent dots -->
+    <path
+        android:fillColor="#00F0FF"
+        android:pathData="M39,54m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M69,54m-2.8,0a2.8,2.8 0,1 1,5.6 0a2.8,2.8 0,1 1,-5.6 0" />
+</vector>

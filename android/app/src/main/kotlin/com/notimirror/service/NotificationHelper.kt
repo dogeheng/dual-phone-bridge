@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -23,7 +25,7 @@ class NotificationHelper(private val context: Context) {
     companion object {
         const val CHANNEL_GROUP_ID = "iphone_apps"
         const val CHANNEL_GROUP_NAME = "iPhone Apps"
-        private const val CHANNEL_PREFIX = "iphone_v2_"
+        private const val CHANNEL_PREFIX = "iphone_v3_"
         const val NOTIFICATION_BASE_ID = 10000
 
         // Call notification specific
@@ -79,8 +81,13 @@ class NotificationHelper(private val context: Context) {
             // Extract and format app name from bundle ID
             val appName = AppNameFormatter.format(appIdentifier)
 
-            // Use IMPORTANCE_HIGH for all mirrored iPhone channels so Samsung One UI
+            // Use IMPORTANCE_HIGH + explicit notification sound & vibration so Samsung One UI
             // displays real-time floating heads-up banners instead of silent pull-down entries.
+            val defaultSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
             val channel = NotificationChannel(
                 channelId,
                 appName,
@@ -88,7 +95,9 @@ class NotificationHelper(private val context: Context) {
             ).apply {
                 description = "Notifications from $appName on iPhone"
                 group = CHANNEL_GROUP_ID
+                setSound(defaultSound, audioAttrs)
                 enableVibration(true)
+                vibrationPattern = longArrayOf(0, 180, 80, 180)
                 setShowBadge(true)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
             }
@@ -184,7 +193,7 @@ class NotificationHelper(private val context: Context) {
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setDefaults(if (notification.eventFlags.isSilent) 0 else NotificationCompat.DEFAULT_ALL)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setWhen(System.currentTimeMillis())
@@ -210,10 +219,8 @@ class NotificationHelper(private val context: Context) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
         }
 
-        // Mark as silent if flagged
-        if (notification.eventFlags.isSilent) {
-            builder.setSilent(true)
-        }
+        // Note: Do NOT call builder.setSilent(true) when iPhone's mute switch sets eventFlags.isSilent,
+        // because Android/Samsung One UI suppresses floating heads-up banners for any silent notification.
 
         // Add Android Auto support for messaging notifications
         if (isMessagingApp) {
@@ -269,7 +276,6 @@ class NotificationHelper(private val context: Context) {
             }
 
             builder.setStyle(messagingStyle)
-                .setShortcutId("${notification.appIdentifier}_${senderName.hashCode()}")  // Conversation ID for Android Auto
 
             // Add required Android Auto actions - CRITICAL for Android Auto display
             builder.addAction(createReplyAction(notification.uid))

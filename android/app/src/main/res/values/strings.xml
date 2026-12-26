@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DualPhone Bridge</string>
+    <string name="widget_description">实时显示来自 iPhone 的短信、来电、微信与 QQ 消息列表</string>
 </resources>

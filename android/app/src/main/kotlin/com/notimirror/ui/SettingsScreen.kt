@@ -1,6 +1,7 @@
 package com.notimirror.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.notimirror.BuildConfig
 import com.notimirror.bridge.RelayConnectionState
+import com.notimirror.bridge.UpdateState
 import com.notimirror.viewmodel.MainViewModel
 import com.notimirror.utils.AppNameFormatter
 
@@ -40,6 +42,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val relaySyncAncs by vm.relaySyncAncs.collectAsState()
     val androidForwardEnabled by vm.androidForwardEnabled.collectAsState()
     val androidForwardPackages by vm.androidForwardPackages.collectAsState()
+    val floatingOverlayEnabled by vm.floatingOverlayEnabled.collectAsState()
+    val updateState by vm.updateState.collectAsState()
 
     val context = LocalContext.current
     var urlInput by remember(relayBaseUrl) { mutableStateOf(relayBaseUrl) }
@@ -93,6 +97,38 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     checked = showAndroidNotifications,
                     onToggle = { vm.setShowAndroidNotifications(it) }
                 )
+            }
+
+            item {
+                ToggleRow(
+                    icon = Icons.Default.Layers,
+                    title = "Cyber 实时悬浮状态窗（推荐三星开启）",
+                    subtitle = "绕过 One UI 折叠限制，收到 iPhone 消息立刻在屏幕顶部弹出深色悬浮卡片",
+                    checked = floatingOverlayEnabled,
+                    onToggle = { vm.setFloatingOverlayEnabled(it) }
+                )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }) {
+                        Text(if (vm.floatingOverlay.canDrawOverlays()) "悬浮窗权限已授权" else "授权悬浮窗权限")
+                    }
+                    OutlinedButton(onClick = { vm.testFloatingOverlay() }) {
+                        Text("测试悬浮弹窗")
+                    }
+                }
             }
 
             item {
@@ -325,16 +361,68 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
-            item { SectionHeader("About") }
+            item { SectionHeader("热更新 & 关于 (GitHub Releases)") }
 
             item {
                 ListItem(
-                    headlineContent = { Text("Version") },
-                    supportingContent = { Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") },
+                    headlineContent = { Text("当前版本") },
+                    supportingContent = { Text("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 支持应用内直接覆盖热更新") },
                     leadingContent = {
                         Icon(Icons.Default.Info, contentDescription = null)
                     }
                 )
+            }
+
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (val st = updateState) {
+                        UpdateState.Idle -> {
+                            Button(onClick = { vm.checkForAppUpdate() }) {
+                                Text("检查在线更新")
+                            }
+                        }
+                        UpdateState.Checking -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text("正在检查 GitHub 最新版本…")
+                            }
+                        }
+                        is UpdateState.UpToDate -> {
+                            Text("已是最新版本 (${st.currentVersion})", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { vm.checkForAppUpdate() }) {
+                                Text("重新检查")
+                            }
+                        }
+                        is UpdateState.Available -> {
+                            Text(
+                                "发现新版本 ${st.latestVersion}：${st.releaseNotes.take(120)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Button(onClick = { vm.downloadAndInstallUpdate(st.latestVersion, st.downloadUrl) }) {
+                                Text("立即下载并覆盖更新 ${st.latestVersion}")
+                            }
+                        }
+                        is UpdateState.Downloading -> {
+                            Text("正在下载 ${st.latestVersion} (${st.progressPercent}%)…")
+                            LinearProgressIndicator(
+                                progress = { st.progressPercent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        is UpdateState.Error -> {
+                            Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(onClick = { vm.checkForAppUpdate() }) {
+                                Text("重试检查更新")
+                            }
+                        }
+                    }
+                }
             }
         }
     }

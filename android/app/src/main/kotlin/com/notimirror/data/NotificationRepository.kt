@@ -1,7 +1,11 @@
 package com.notimirror.data
 
 import android.content.Context
+import com.notimirror.service.FloatingBannerOverlay
 import com.notimirror.service.NotificationHelper
+import com.notimirror.utils.AppNameFormatter
+import com.notimirror.widget.BridgeWidgetProvider
+import com.notimirror.widget.BridgeWidgetStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,12 +18,14 @@ import kotlinx.coroutines.launch
 
 class NotificationRepository(
     private val context: Context,
-    private val appSettings: AppSettings
+    private val appSettings: AppSettings,
+    private val floatingOverlay: FloatingBannerOverlay = FloatingBannerOverlay(context)
 ) {
     private val notificationHelper = NotificationHelper(context)
     private val scope = CoroutineScope(Dispatchers.Main)
     private var showAndroidNotifications = false
     private var verboseDebugLogging = false
+    private var floatingOverlayEnabled = true
     private var filteredApps: Set<String> = emptySet()
     private var ancsWhitelistMode = true
     private var ancsAllowedApps: Set<String> = com.notimirror.bridge.DefaultBridgePresets.DEFAULT_IOS_WHITELIST
@@ -64,6 +70,10 @@ class NotificationRepository(
 
         appSettings.ancsAllowedApps.onEach { apps ->
             ancsAllowedApps = apps
+        }.launchIn(scope)
+
+        appSettings.floatingOverlayEnabled.onEach { enabled ->
+            floatingOverlayEnabled = enabled
         }.launchIn(scope)
     }
 
@@ -128,6 +138,25 @@ class NotificationRepository(
 
                     if (showAndroidNotifications && hasContent && shouldMirrorToAndroid(updated)) {
                         notificationHelper.showNotification(updated)
+                        val displayApp = AppNameFormatter.format(updated.appIdentifier, this)
+                        val displayTitle = updated.title.ifBlank { displayApp }
+                        val displayBody = updated.message.ifBlank { updated.subtitle }
+                        BridgeWidgetStore.prependMessage(
+                            context = context,
+                            id = "ancs_${updated.uid}",
+                            appName = displayApp,
+                            title = displayTitle,
+                            body = displayBody,
+                            timestampMillis = updated.receivedAt.toEpochMilli()
+                        )
+                        BridgeWidgetProvider.refreshAll(context)
+                        if (floatingOverlayEnabled) {
+                            floatingOverlay.show(
+                                appName = displayApp,
+                                title = displayTitle,
+                                body = displayBody
+                            )
+                        }
                         onMirroredNotification?.invoke(updated)
                     }
                     updated
@@ -138,6 +167,8 @@ class NotificationRepository(
 
     fun clear() {
         _notifications.update { emptyList() }
+        BridgeWidgetStore.saveMessages(context, emptyList())
+        BridgeWidgetProvider.refreshAll(context)
         // Cancel all Android notifications when clearing
         if (showAndroidNotifications) {
             notificationHelper.cancelAllNotifications()

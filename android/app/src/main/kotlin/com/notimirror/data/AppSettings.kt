@@ -37,6 +37,7 @@ class AppSettings(private val context: Context) {
         val RELAY_SYNC_ANCS = booleanPreferencesKey("relay_sync_ancs")
         val ANDROID_FORWARD_ENABLED = booleanPreferencesKey("android_forward_enabled")
         val ANDROID_FORWARD_PACKAGES = stringPreferencesKey("android_forward_packages")
+        val FLOATING_OVERLAY_ENABLED = booleanPreferencesKey("floating_overlay_enabled")
     }
 
     val showBody: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_BODY] ?: true }
@@ -73,6 +74,9 @@ class AppSettings(private val context: Context) {
         if (raw == null) DefaultBridgePresets.DEFAULT_ANDROID_FORWARD_ALLOWLIST
         else DefaultBridgePresets.parseCsv(raw)
     }
+    val floatingOverlayEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[Keys.FLOATING_OVERLAY_ENABLED] ?: true
+    }
 
     suspend fun setShowBody(v: Boolean) = context.dataStore.edit { it[Keys.SHOW_BODY] = v }
     suspend fun setKeepScreenAwake(v: Boolean) = context.dataStore.edit { it[Keys.KEEP_SCREEN_AWAKE] = v }
@@ -92,6 +96,9 @@ class AppSettings(private val context: Context) {
     suspend fun setAndroidForwardEnabled(v: Boolean) = context.dataStore.edit { it[Keys.ANDROID_FORWARD_ENABLED] = v }
     suspend fun setAndroidForwardPackages(csv: String) = context.dataStore.edit {
         it[Keys.ANDROID_FORWARD_PACKAGES] = DefaultBridgePresets.parseCsv(csv).joinToString(",")
+    }
+    suspend fun setFloatingOverlayEnabled(v: Boolean) = context.dataStore.edit {
+        it[Keys.FLOATING_OVERLAY_ENABLED] = v
     }
     suspend fun setAppDisplayName(bundleId: String, displayName: String) = context.dataStore.edit { prefs ->
         val current = decodeStringMap(prefs[Keys.APP_DISPLAY_NAMES].orEmpty()).toMutableMap()
